@@ -432,6 +432,7 @@ body.boot #app,body.boot #nbfs{visibility:hidden}
 .nbsheet.dsh .dcalc{font-size:13px}.nbsheet.dsh .legend{flex-wrap:nowrap;gap:10px;font-size:11.5px;white-space:nowrap;overflow:hidden}.nbsheet.dsh .legend i{width:11px;height:11px;margin-right:4px}
 @media (max-width:760px){.nbsheet.dsh .legend{flex-wrap:wrap;gap:4px 10px}}
 @media (min-width:761px){#nbfs[data-v=nb] .nbbottom,#nbfs[data-v=day] .nbbottom{bottom:18px}#nbfs[data-v=nb] .nbcards,#nbfs[data-v=day] .nbcards{align-items:stretch}}
+.geob{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:38px;height:38px;border:0;border-radius:50%;background:transparent;color:#1F6F5C;display:grid;place-items:center;cursor:pointer;padding:0}.geob:hover{background:rgba(31,111,92,.1)}.geob.busy{animation:gpulse 1s ease-in-out infinite}@keyframes gpulse{50%{opacity:.35}}input.hasgeo{padding-right:48px!important}.geomsg{padding:10px 14px;font-size:14px;color:#4a5558}
 </style>
 </head>
 <body class="boot">
@@ -491,8 +492,11 @@ async function load(){
  const [b,tb,wkb,wtb,ds]=await Promise.all([fetch('data/base.json').then(r=>r.json()),...['T','WK','WT'].map(n=>fetch('data/'+n+'.txt').then(r=>r.text()).then(b64=>{const bin=atob(b64.trim());const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer})),fetch('data/dest.json').then(r=>r.json())]);DEST=ds;
  D=b;C=D.C;T=new Uint8Array(tb);WK=new Uint8Array(wkb);WT=new Uint8Array(wtb);
  cellXY=D.cells.map(c=>P(c[0],c[1]));juncXY=D.junc.map(j=>P(j[1],j[0]));
- buildIndex();buildPaths();
+ buildIndex();addDest(ds);buildPaths();
 }
+const ALIAS={'Πάντειο':'παντειο πανεπιστημιο panteion','Πολυτεχνειούπολη':'πολυτεχνειο εμπ ntua','Πανεπιστήμιο (Κεντρικό)':'εκπα καποδιστριακο','Πανεπιστημιούπολη Ζωγράφου':'εκπα πανεπιστημιουπολη ζωγραφου','Οικονομικό Πανεπιστήμιο':'οπα ασοεε aueb','Γεωπονικό':'γεωπονικο πανεπιστημιο','Χαροκόπειο':'χαροκοπειο πανεπιστημιο','Ιατρική Σχολή (Γουδή)':'ιατρικη σχολη εκπα','Νομική':'νομικη σχολη','ΚΠΙΣΝ':'κεντρο πολιτισμου ιδρυμα σταυρος νιαρχος snfcc νιαρχος'};
+const XTRA=[['Καλλιμάρμαρο','Panathenaic Stadium','',37.9683,23.7411],['ΟΑΚΑ','Olympic Stadium (OAKA)','',38.0362,23.7875],['Πολυτεχνείο (Πατησίων)','NTUA (Patision)','',37.9893,23.7316]];ALIAS['ΟΑΚΑ']='ολυμπιακο σταδιο';ALIAS['Καλλιμάρμαρο']='παναθηναικο σταδιο';
+function addDest(ds){ds=[...(ds||[]),...XTRA];const have=new Set(index.map(it=>norm(it.n)));(ds||[]).forEach(d=>{const k=norm(d[0]);if(have.has(k))return;have.add(k);const ex=ALIAS[d[0]]||'';index.push({n:d[0],en:d[1],lat:d[3],lon:d[4],kind:'place',key:norm(d[0]+' '+d[1]+' '+ex)+' '+trl(d[0]+' '+ex)+' '+alt(d[0]+' '+ex)})})}
 const norm=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/ς/g,'σ');
 const TRL={'ου':'ou','αι':'ai','ει':'ei','οι':'oi','μπ':'b','ντ':'d','γκ':'g','θ':'th','χ':'ch','ψ':'ps','ξ':'x','α':'a','β':'v','γ':'g','δ':'d','ε':'e','ζ':'z','η':'i','ι':'i','κ':'k','λ':'l','μ':'m','ν':'n','ο':'o','π':'p','ρ':'r','σ':'s','τ':'t','υ':'y','φ':'f','ω':'o'};
 const trl=s=>{s=norm(s);let o='';for(let i=0;i<s.length;){const two=s.slice(i,i+2);if(TRL[two]){o+=TRL[two];i+=2}else{o+=TRL[s[i]]??s[i];i++}}return o};
@@ -639,14 +643,29 @@ function render(){
  pickFs=false;if(S.mode==='nb'&&!S.home)renderPickFull();else if(S.mode==='nb')renderNB();else if(S.step===1){renderPickFull()}else renderDayFull();
  legend();placeMap();
 }
-function searchBox(ph,onPick){
+function searchBox(ph,onPick,geo){
  const wrap=h('div',{class:'field'});const inp=h('input',{type:'text',placeholder:ph,'aria-label':ph,autocomplete:'off'});const sg=h('div',{class:'sugg',role:'listbox',hidden:''});
  let items=[],act=-1;
  const show=()=>{sg.innerHTML='';items.forEach((it,i)=>sg.append(h('button',{type:'button',class:i===act?'act':'',on:{click:()=>{onPick(it)}}},h('span',{},nm(it),it.kind==='addr'?h('small',{style:'display:block;margin-top:2px'},pretty(it.area)+(it.approx?(L==='el'?' · κοντινός αριθμός':' · nearest number'):'')):null),h('small',{},it.kind==='pc'?'Τ.Κ.':it.kind==='station'?'🚇':it.kind==='hospital'?'✚':it.kind==='uni'?'🎓':it.kind==='addr'?'📍':'')))) ;sg.hidden=!items.length};
  const run=()=>{items=search(inp.value);act=-1;show()};lastQ.cb=null;inp.addEventListener('input',()=>{lastQ.cb=run;loadAddr();run()});inp.addEventListener('focus',loadAddr);
  inp.addEventListener('keydown',e=>{if(e.key==='ArrowDown'){act=Math.min(items.length-1,act+1);show();e.preventDefault()}else if(e.key==='ArrowUp'){act=Math.max(0,act-1);show();e.preventDefault()}else if(e.key==='Enter'&&items.length){onPick(items[Math.max(0,act)])}});
- wrap.append(inp,sg);return wrap;
+ wrap.append(inp,sg);if(geo&&navigator.geolocation)wrap.append(geoBtn(onPick,inp,sg));return wrap;
 }
+function geoBtn(onPick,inp,sg){
+ inp.classList.add('hasgeo');const el=L==='el';
+ const msg=m=>{sg.innerHTML='';sg.append(h('div',{class:'geomsg'},m));sg.hidden=false};
+ const b=h('button',{type:'button',class:'geob','aria-label':el?'Η θέση μου':'My location',title:el?'Η θέση μου':'My location',on:{pointerdown:e=>e.preventDefault(),mousedown:e=>e.preventDefault(),click:()=>{
+  b.classList.add('busy');msg(el?'Βρίσκω τη θέση σου…':'Finding your location…');
+  navigator.geolocation.getCurrentPosition(async pos=>{b.classList.remove('busy');const la=pos.coords.latitude,lo=pos.coords.longitude;
+   if(la<37.80||la>38.25||lo<23.45||lo>24.05){msg(el?'Η θέση σου είναι εκτός Αθήνας. Γράψε μια διεύθυνση.':'You seem to be outside Athens. Type an address instead.');return}
+   let n=el?'Η θέση μου':'My location',en='My location';
+   try{await loadAddr();if(ADDR){let best=null,bd=1e9;const k=Math.cos(la*Math.PI/180);for(const a of ADDR){const d=(a.lat-la)**2+((a.lon-lo)*k)**2;if(d<bd){bd=d;best=a}}
+    if(best&&bd<(0.004**2)){n=pretty(best.st);en=best.en||pretty(best.st)}}}catch(e){}
+   sg.hidden=true;onPick({n,en,lat:la,lon:lo,kind:'addr'})},
+  err=>{b.classList.remove('busy');msg(err.code===1?(el?'Δεν δόθηκε άδεια για τη θέση. Γράψε μια διεύθυνση.':'Location permission was denied. Type an address instead.'):(el?'Δεν βρέθηκε η θέση. Γράψε μια διεύθυνση.':'Could not get your location. Type an address instead.'))},
+  {enableHighAccuracy:false,timeout:12000,maximumAge:60000})}}},
+  h('span',{html:'<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>',style:'display:grid'}));
+ return b}
 const ctaBar=(b,plain)=>h('div',{class:plain?'':'ctabar',style:plain?'margin-top:4px':false},b);
 const PRESETS=['Σύνταγμα','Ομόνοια','Πειραιάς','Ευαγγελισμός','Μαρούσι','Γλυφάδα'];
 function addPlace(it){if(S.places.length>=3)return;dMoreOpen=false;S.places.push({n:it.n,en:it.en,lat:it.lat,lon:it.lon,w:S.places.length?2:5});save();render();draw()}
@@ -661,7 +680,7 @@ function renderPickFull(){
  const mb=h('button',{class:'pkb',type:'button',style:'right:12px','aria-label':L==='el'?'Μενού':'Menu','aria-expanded':pkMenu?'true':'false',on:{click:()=>{if(pkFreq>=0){pkMenu=!pkMenu;pkFreq=-1;render();return}pkMenu=!pkMenu;const ex=f.querySelector('.pkmenu');if(ex)ex.remove();if(pkMenu)f.append(mkMenu());mb.setAttribute('aria-expanded',pkMenu?'true':'false')}}},'⋯');
  const full=S.home&&S.places.length>=3;
  const pill=h('div',{class:'pkpill'});
- if(!full){const sb=searchBox(S.home?(L==='el'?'Πού πας συχνά;':'Where do you go?'):t('home'),it=>{if(!S.home){S.home={n:it.n,en:it.en,lat:it.lat,lon:it.lon};PK.home=performance.now()}else{PK.p[S.places.length]=performance.now();S.places.push({n:it.n,en:it.en,lat:it.lat,lon:it.lon,w:S.places.length?2:5})}save();slotKey='';render();draw()});pill.append(sb)}
+ if(!full){const sb=searchBox(S.home?(L==='el'?'Πού πας συχνά;':'Where do you go?'):t('home'),it=>{if(!S.home){S.home={n:it.n,en:it.en,lat:it.lat,lon:it.lon};PK.home=performance.now()}else{PK.p[S.places.length]=performance.now();S.places.push({n:it.n,en:it.en,lat:it.lat,lon:it.lon,w:S.places.length?2:5})}save();slotKey='';render();draw()},!S.home);pill.append(sb)}
  const els=[back,full?null:pill,ib,mb];
  function mkMenu(){const close=fn=>()=>{pkMenu=false;fn()};
   return h('div',{class:'pkmenu',role:'menu'},
@@ -1036,7 +1055,7 @@ function renderIntro(){
  if(!D){b.append(h('p',{class:'hint'},t('loadingIdx')));return}
  const done=()=>{S.mode=introMode;S.step=1;S.open=-1;S.sel.clear();sugKey='';slotKey='';save();closeIntro();render();draw()};
  done();return;
- const sb=searchBox(t('ph'),it=>{S.home={n:it.n,en:it.en,lat:it.lat,lon:it.lon};done()});
+ const sb=searchBox(t('ph'),it=>{S.home={n:it.n,en:it.en,lat:it.lat,lon:it.lon};done()},true);
  b.append(sb,h('div',{class:'row'},h('button',{class:'btn small',type:'button',on:{click:()=>{S.mode=introMode;S.step=1;S.home=null;closeIntro();S.pick='home';render();draw();banner(t('pickHome'));canvas.classList.add('pick')}}},'📍 '+t('tapMap'))));
  setTimeout(()=>{const i=sb.querySelector('input');if(i)i.focus()},50);
 }
@@ -1060,6 +1079,26 @@ function resize(){dpr=window.devicePixelRatio||1;const r=canvas.getBoundingClien
 function fit(){const r=canvas.getBoundingClientRect();if(!r.width)return;const w=(23.92-23.55)*KX,hh=(38.10-37.80)*KY;view.s=Math.min(r.width/w,r.height/hh)*0.98;view.x=(r.width-w*view.s)/2;view.y=(r.height-hh*view.s)/2}
 function focusOn(lat,lon,s){const r=canvas.getBoundingClientRect();const q=P(lat,lon);if(s)view.s=s;else view.s=Math.max(view.s,40);view.x=r.width/2-q[0]*view.s;view.y=r.height/2-q[1]*view.s;draw()}
 let raf=0;function draw(){if(!raf)raf=requestAnimationFrame(paint)}
+// street names when zoomed in (loaded on first need, hidden while the map moves)
+const LBL={st:0,cells:null},LV={k:'',t:0,tm:0},LTH=[0,120,200,330,520];
+function lblLoad(){if(LBL.st)return;LBL.st=1;fetch('data/labels.json').then(r=>r.json()).then(j=>{const C=new Map();for(const [ni,x,y,a,c] of j.l){const q=P(y/1e5,x/1e5),k=Math.floor(q[0])+'|'+Math.floor(q[1]);let arr=C.get(k);if(!arr){arr=[];C.set(k,arr)}arr.push([j.n[ni],q[0],q[1],a*Math.PI/180,c])}C.forEach(a=>a.sort((u,v)=>u[4]-v[4]));LBL.cells=C;LBL.st=2;draw()}).catch(()=>{LBL.st=0})}
+function streetLabels(boxes,cw,ch){
+ if(view.s<LTH[1])return;lblLoad();if(LBL.st!==2)return;
+ const vk=view.x+'|'+view.y+'|'+view.s,now=performance.now();if(vk!==LV.k){LV.k=vk;LV.t=now}
+ if(now-LV.t<170){if(!LV.tm)LV.tm=setTimeout(()=>{LV.tm=0;draw()},190);return}
+ const maxC=view.s>=LTH[4]?4:view.s>=LTH[3]?3:view.s>=LTH[2]?2:1;
+ const x0=Math.floor(-view.x/view.s),x1=Math.floor((cw-view.x)/view.s),y0=Math.floor(-view.y/view.s),y1=Math.floor((ch-view.y)/view.s);
+ const cand=[];for(let i=x0;i<=x1;i++)for(let j=y0;j<=y1;j++){const a=LBL.cells.get(i+'|'+j);if(a)for(const l of a){if(l[4]>maxC)break;cand.push(l)}}
+ cand.sort((u,v)=>u[4]-v[4]);
+ ctx.font='500 10.5px Inter, system-ui, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+ let n=0;const seen=new Map();
+ for(const [nm,qx,qy,a,c] of cand){if(n>=60)break;const x=qx*view.s+view.x,y=qy*view.s+view.y;if(x<10||y<10||x>cw-10||y>ch-10)continue;
+  const ps=seen.get(nm);if(ps&&ps.some(p=>Math.hypot(p[0]-x,p[1]-y)<260))continue;
+  const w=ctx.measureText(nm).width+6,hh=13,co=Math.abs(Math.cos(a)),si=Math.abs(Math.sin(a)),hw=(w*co+hh*si)/2,hh2=(w*si+hh*co)/2;
+  const b=[x-hw,y-hh2,x+hw,y+hh2];if(boxes.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1]))continue;boxes.push(b);
+  if(ps)ps.push([x,y]);else seen.set(nm,[[x,y]]);n++;
+  ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.lineWidth=3;ctx.strokeStyle='rgba(250,247,240,.92)';ctx.strokeText(nm,0,0);ctx.fillStyle='#6E685D';ctx.fillText(nm,0,0);ctx.restore()}
+}
 // main avenues at their real width, for close zoom (loaded on first need)
 const WIDE={st:0,cells:null,cache:new Map()};
 function wideLoad(){if(WIDE.st)return;WIDE.st=1;fetch('data/wide.json').then(r=>r.json()).then(a=>{const C=new Map();a.forEach(([w,e])=>{let x=e[0],y=e[1];const pts=[P(y/1e5,x/1e5)];for(let i=2;i<e.length;i+=2){x+=e[i];y+=e[i+1];pts.push(P(y/1e5,x/1e5))}const m=pts[Math.floor(pts.length/2)],key=Math.floor(m[0])+'|'+Math.floor(m[1]);let c=C.get(key);if(!c){c=new Map();C.set(key,c)}let p=c.get(w);if(!p){p=new Path2D();c.set(w,p)}p.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)p.lineTo(pts[i][0],pts[i][1])});WIDE.cells=new Map([...C].map(([k,v])=>[k,[...v.entries()].sort((a,b)=>a[0]-b[0])]));WIDE.st=2;draw()}).catch(()=>{WIDE.st=0})}
@@ -1111,7 +1150,8 @@ function paint(){
   for(const l of paths.labels){if(l.r>maxR)continue;const x=l.q[0]*view.s+view.x,y=l.q[1]*view.s+view.y;if(x<-40||y<-20||x>cw+40||y>ch+20)continue;
    const big=l.r<=1;ctx.font=(big?'700 13px':l.r<=2?'600 12px':'500 11px')+' Inter, system-ui, sans-serif';const txt=L==='en'&&l.p.en?l.p.en:l.p.n;const w=ctx.measureText(txt).width+8,hh=16;
    const b=[x-w/2,y-hh/2,x+w/2,y+hh/2];if(boxes.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1]))continue;boxes.push(b);
-   ctx.lineWidth=3.5;ctx.strokeStyle='rgba(239,233,221,.95)';ctx.strokeText(txt,x,y);ctx.fillStyle=big?'#16252A':'#4A5652';ctx.fillText(txt,x,y)}}
+   ctx.lineWidth=3.5;ctx.strokeStyle='rgba(239,233,221,.95)';ctx.strokeText(txt,x,y);ctx.fillStyle=big?'#16252A':'#4A5652';ctx.fillText(txt,x,y)}
+  streetLabels(boxes,cw,ch)}
  // number badges
 if(showAll||nbm||s1||S.step===3){ctx.font='700 11px Inter, system-ui, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
   (showAll?LINES:selLines).forEach(l=>{const on=nbm||dfs||s1||S.sel.has(l.id);const e=l.b?l.s[l.s.length-1]:l.s[0];const q=P(e[0],e[1]);const x=q[0]*view.s+view.x,y=q[1]*view.s+view.y-15;
